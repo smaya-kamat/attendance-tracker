@@ -1,0 +1,8 @@
+# Files that must never be uploaded to GitHub.
+# Your old tracker data (contains your SAP ID and attendance):
+attendance.json
+# Any backup files you download into this folder:
+*_Attendance_Backup_*.json
+*.xlsx
+# Claude Code's local settings:
+.claude/
