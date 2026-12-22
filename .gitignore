@@ -6,3 +6,6 @@ attendance.json
 *.xlsx
 # Claude Code's local settings:
 .claude/
+# Real attendance PDFs (personal data) must never be uploaded:
+test-data/
+*.pdf

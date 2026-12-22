@@ -11,7 +11,7 @@
 // This file only stores APP FILES. Attendance data is in IndexedDB,
 // which this file never touches, so updates never delete attendance.
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `attendance-app-${CACHE_VERSION}`;
 
 const APP_FILES = [
@@ -31,7 +31,14 @@ const APP_FILES = [
   './js/plan.js',
   './js/settings.js',
   './js/export.js',
+  './js/college-parse.js',
+  './js/college-merge.js',
+  './js/pdf-read.js',
+  './js/import-flow.js',
+  './js/welcome.js',
   './lib/exceljs.min.js',
+  './lib/pdfjs/pdf.min.mjs',
+  './lib/pdfjs/pdf.worker.min.mjs',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

@@ -2,7 +2,7 @@
 // and shows "Update available" when a new version has been downloaded.
 //
 // Screens are chosen by the part of the address after #:
-//   #/home, #/subject/<id>, #/plan, #/settings, #/setup
+//   #/home, #/subject/<id>, #/plan, #/settings, #/setup, #/welcome, #/import
 // This makes the phone's Back button work as expected.
 
 import { loadAll, saveLastBackup, askPersistentStorage } from './db.js';
@@ -13,6 +13,7 @@ import { renderHome } from './home.js';
 import { renderSubject } from './subject.js';
 import { renderPlan } from './plan.js';
 import { renderSettings } from './settings.js';
+import { renderWelcome } from './welcome.js';
 import { exportAll, exportSubject } from './export.js';
 
 const main = document.getElementById('app');
@@ -20,6 +21,12 @@ const main = document.getElementById('app');
 // Everything the screens need, passed to each render function.
 const ctx = {
   state: { profile: null, subjects: [], meta: {} },
+
+  // A college PDF read on the setup screen, waiting for the welcome screen (or null).
+  pendingPdf: null,
+
+  // The college PDF import in progress (or null). It draws its own screens.
+  importFlow: null,
 
   // Re-read everything from the database.
   async reload() { ctx.state = { ...ctx.state, ...(await loadAll()) }; },
@@ -48,7 +55,8 @@ const ctx = {
 
   // Download a .json file with everything, then remember the date.
   async backupNow() {
-    const backup = makeBackup(ctx.state.profile, ctx.state.subjects);
+    const { meta } = ctx.state;
+    const backup = makeBackup(ctx.state.profile, ctx.state.subjects, meta.courseMatches, meta.nuAnswers);
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     downloadBlob(blob, `${safeFileName(ctx.state.profile.name)}_Attendance_Backup_${todayIso()}.json`);
     await saveLastBackup(backup.exportedAt);
@@ -77,6 +85,13 @@ function render({ keepScroll = false } = {}) {
   if (!ctx.state.profile) {
     if (hash !== '#/setup') { location.replace('#/setup'); return; }
     renderSetup(main, ctx);
+  } else if (!ctx.state.meta.welcomeDone && hash !== '#/import') {
+    // Right after setup: the one-time "How do you want to start?" screen.
+    if (hash !== '#/welcome') { location.replace('#/welcome'); return; }
+    renderWelcome(main, ctx);
+  } else if (hash === '#/import') {
+    if (!ctx.importFlow) { location.replace('#/home'); return; }
+    ctx.importFlow.render();
   } else if (hash.startsWith('#/subject/')) {
     renderSubject(main, ctx, decodeURIComponent(hash.slice('#/subject/'.length)));
   } else if (hash === '#/plan') {

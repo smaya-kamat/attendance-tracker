@@ -6,6 +6,7 @@ import { DEFAULT_PROFILE, DEFAULT_SUBJECTS, makeSessions, validateSubjects } fro
 import { MIN_PERCENT } from './calc.js';
 import { replaceAll, askPersistentStorage } from './db.js';
 import { createSubjectEditor } from './subject-editor.js';
+import { readAndCheckPdf } from './import-flow.js';
 
 const PROFILE_FIELDS = [
   { key: 'name', label: 'Name', required: true, autocomplete: 'name' },
@@ -49,6 +50,8 @@ export function renderSetup(container, ctx) {
     <div class="error-box" hidden></div>
     <section class="card">
       <h2 class="section-title">Your details</h2>
+      <button type="button" class="btn btn-secondary btn-block fill-pdf">Fill from college PDF (optional)</button>
+      <p class="muted small fill-pdf-note" hidden></p>
       ${profileFieldsHtml(DEFAULT_PROFILE)}
     </section>
     <section class="card">
@@ -61,6 +64,23 @@ export function renderSetup(container, ctx) {
 
   const editor = createSubjectEditor(container.querySelector('.subject-editor'), DEFAULT_SUBJECTS);
   const errorBox = container.querySelector('.error-box');
+
+  // Optional: read the college PDF to fill in name, SAP ID and roll no.
+  // The report is kept so the welcome screen can import it without asking for the file again.
+  container.querySelector('.fill-pdf').addEventListener('click', async () => {
+    const parsed = await readAndCheckPdf();
+    if (!parsed) return;
+    const h = parsed.header;
+    const fill = (key, value) => { if (value) container.querySelector(`[name="${key}"]`).value = value; };
+    // The report writes names in capitals: "SMAYA KAMAT" -> "Smaya Kamat".
+    fill('name', h.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()));
+    fill('sapId', h.number);
+    fill('rollNo', h.rollNo);
+    ctx.pendingPdf = parsed;
+    const note = container.querySelector('.fill-pdf-note');
+    note.hidden = false;
+    note.textContent = `Filled from the PDF. Its ${parsed.rows.length} lectures can be imported on the next screen.`;
+  });
 
   container.querySelector('.save-setup').addEventListener('click', async () => {
     const profile = readProfile(container);
@@ -76,9 +96,9 @@ export function renderSetup(container, ctx) {
       const total = Number(r.total);
       return { id: r.id, name: r.name, shortName: r.shortName, total, order: i, sessions: makeSessions(total) };
     });
-    await replaceAll(profile, subjects);
+    await replaceAll(profile, subjects, { welcomeDone: false });
     await askPersistentStorage();
     await ctx.reload();
-    ctx.go('#/home');
+    ctx.go('#/welcome');
   });
 }

@@ -1,12 +1,13 @@
 // settings.js - profile, subjects, backup, restore, import and reset.
 
-import { esc, toast, confirmDialog, alertDialog, pickTextFile, dateTime } from './ui.js';
+import { esc, toast, confirmDialog, alertDialog, pickTextFile, dateTime, currentTheme, setTheme } from './ui.js';
 import {
   displayName, makeSessions, resizeSessions, highestMarked, validateSubjects,
   parseBackup, parseOldTracker,
 } from './data.js';
 import { countSessions, MIN_PERCENT } from './calc.js';
-import { saveProfile, replaceAll, resetAll } from './db.js';
+import { saveProfile, replaceAll, resetAll, undoLastImport, saveCourseMatches } from './db.js';
+import { startCollegeImport } from './import-flow.js';
 import { profileFieldsHtml, readProfile, showErrors } from './setup.js';
 import { createSubjectEditor } from './subject-editor.js';
 
@@ -43,6 +44,14 @@ export function renderSettings(container, ctx) {
     </section>
 
     <section class="card">
+      <h2 class="section-title">Appearance</h2>
+      <div class="segmented theme-switch" role="group" aria-label="Appearance">
+        <button type="button" class="seg" data-theme-choice="dark">Dark</button>
+        <button type="button" class="seg" data-theme-choice="light">Light</button>
+      </div>
+    </section>
+
+    <section class="card">
       <h2 class="section-title">Subjects</h2>
       <div class="error-box subject-errors" hidden></div>
       <div class="subject-editor"></div>
@@ -58,6 +67,29 @@ export function renderSettings(container, ctx) {
         <button type="button" class="btn btn-secondary btn-block restore">Restore from backup</button>
         <button type="button" class="btn btn-secondary btn-block import-old">Import from old laptop tracker</button>
       </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">College attendance PDF</h2>
+      <p class="muted small">Last import: ${meta.lastImportAt ? esc(dateTime(meta.lastImportAt)) : 'none'}</p>
+      <div class="stack">
+        <button type="button" class="btn btn-secondary btn-block import-pdf">Import college attendance PDF</button>
+        <button type="button" class="btn btn-secondary btn-block undo-import" ${meta.lastImportAt ? '' : 'disabled'}>Undo last import</button>
+      </div>
+      ${Object.keys(meta.courseMatches).length ? `
+        <h3 class="sub-title">Saved course matches</h3>
+        <p class="muted small">Which subject each college course name goes to.</p>
+        <div class="match-list">
+          ${Object.entries(meta.courseMatches).map(([course, id]) => `
+            <label class="field">
+              <span>${esc(course)}</span>
+              <select class="input match-pick" data-course="${esc(course)}">
+                ${subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(displayName(s))}</option>`).join('')}
+                <option value="skip" ${id === 'skip' ? 'selected' : ''}>Skip this course</option>
+              </select>
+            </label>`).join('')}
+        </div>
+        <button type="button" class="btn btn-secondary btn-block save-matches">Save course matches</button>` : ''}
     </section>
 
     <section class="card danger-zone">
@@ -124,7 +156,7 @@ export function renderSettings(container, ctx) {
       title: 'Restore this backup?', body: previewHtml(data.profile, data.subjects, made), confirmText: 'Restore',
     });
     if (!ok) return;
-    await replaceAll(data.profile, data.subjects);
+    await replaceAll(data.profile, data.subjects, { courseMatches: data.courseMatches, nuAnswers: data.nuAnswers });
     await ctx.reload();
     toast('Backup restored');
     ctx.go('#/home');
@@ -152,6 +184,47 @@ export function renderSettings(container, ctx) {
     toast('Imported');
     ctx.go('#/home');
   });
+
+  // ---- Appearance ----
+  const themeButtons = container.querySelectorAll('[data-theme-choice]');
+  const showTheme = () => themeButtons.forEach((b) => {
+    const on = b.dataset.themeChoice === currentTheme();
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  showTheme();
+  themeButtons.forEach((b) => b.addEventListener('click', () => { setTheme(b.dataset.themeChoice); showTheme(); }));
+
+  // ---- College attendance PDF ----
+  container.querySelector('.import-pdf').addEventListener('click', () => startCollegeImport(ctx));
+  container.querySelector('.undo-import').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Undo last import?',
+      body: `<p>Your subjects and attendance go back to how they were on ${esc(dateTime(meta.lastImportAt))},
+        just before the last college PDF import. Marks you made since then will be lost.</p>`,
+      confirmText: 'Undo import', danger: true,
+    });
+    if (!ok) return;
+    try {
+      await undoLastImport();
+    } catch (err) {
+      await alertDialog('Could not undo', `<p>${esc(err.message)}</p>`);
+      return;
+    }
+    await ctx.reload();
+    toast('Last import undone');
+    ctx.go('#/home');
+  });
+  const saveMatchesBtn = container.querySelector('.save-matches');
+  if (saveMatchesBtn) {
+    saveMatchesBtn.addEventListener('click', async () => {
+      const next = { ...meta.courseMatches };
+      container.querySelectorAll('.match-pick').forEach((sel) => { next[sel.dataset.course] = sel.value; });
+      await saveCourseMatches(next);
+      ctx.state.meta.courseMatches = next;
+      toast('Course matches saved');
+    });
+  }
 
   // ---- Reset ----
   container.querySelector('.reset').addEventListener('click', async () => {

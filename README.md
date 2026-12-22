@@ -14,14 +14,19 @@ Each person's data stays only on their own device. There is no account, no serve
 | `js/data.js` | Shape of the saved data, `SCHEMA_VERSION`, migrations, backup and old-tracker import. |
 | `js/db.js` | Saving and loading with IndexedDB (the browser's built-in database). |
 | `js/app.js` | Starts the app, switches screens, shows "Update available". |
-| `js/setup.js`, `home.js`, `subject.js`, `plan.js`, `settings.js` | One file per screen. |
+| `js/setup.js`, `welcome.js`, `home.js`, `subject.js`, `plan.js`, `settings.js` | One file per screen. |
+| `js/college-parse.js` | Reads the text of the NMIMS attendance PDF into rows; matches course names to subjects. |
+| `js/college-merge.js` | Works out what a college PDF changes (the rules are written at the top of the file). |
+| `js/pdf-read.js`, `js/import-flow.js` | Opens the PDF on the device, and the import screens (NU questions, preview). |
 | `js/subject-editor.js` | The editable subject list used in Setup and Settings. |
 | `js/ui.js` | Shared helpers: popups, messages, downloads. |
 | `js/export.js` | Excel export. |
 | `lib/exceljs.min.js` | The Excel library (ExcelJS 4.4.0, MIT licence), stored in the project so nothing loads from the internet. |
+| `lib/pdfjs/` | The PDF reader (pdf.js 4.10, Apache 2.0 licence), also stored in the project. |
 | `sw.js` | Service worker: keeps a copy of the app on the device for offline use. |
 | `manifest.webmanifest`, `icons/` | Name and icons used when the app is installed. |
-| `tests/calc.test.js` | Tests for every formula. |
+| `tests/calc.test.js`, `tests/college.test.js` | Tests for every formula, the PDF reader and the import rules. |
+| `test-data/` | Put a real report here as `sample-attendance.pdf` to run the PDF tests. **Never uploaded** (see `.gitignore`). |
 
 ## Run it on your laptop
 
@@ -36,7 +41,8 @@ Opening `index.html` by double-clicking will not work properly. The app needs to
 
 ### Run the formula tests
 
-You need Node.js. Run `node --test tests/calc.test.js` in this folder.
+You need Node.js. Run `node --test tests/calc.test.js tests/college.test.js` in this folder.
+The sample-PDF tests are skipped (with a message) if `test-data/sample-attendance.pdf` is missing.
 
 ## Make a change and update installed phones
 
@@ -68,6 +74,26 @@ Send them the app's link (after it is on GitHub Pages).
 Open the app once while online. After that it works offline.
 
 Each friend sets up their own name and subjects on first open. Nobody can see anyone else's data.
+
+## Import from college PDF
+
+1. On the college portal, download your attendance report PDF (any date range is fine).
+2. In the app, tap **Update from college PDF** on the home screen, or **Settings → Import college attendance PDF**.
+3. Answer any **NU** (not updated) lectures: Present, Absent or Didn't happen. Your answer is remembered.
+4. Check the preview. Nothing is saved until you tap **Apply import**.
+
+Good to know:
+- The PDF is read only on your phone. It is never uploaded anywhere.
+- The college record wins when it differs from your own mark (the preview shows every such change).
+- Only the dates the report covers are checked. Your marks on other dates are never touched.
+- Uploading the same or an overlapping report again never creates duplicates.
+- Changed your mind? **Settings → Undo last import** puts everything back as it was just before.
+- New course names are asked about once; you can change those matches in Settings.
+
+## Appearance
+
+The app opens in **dark mode**. Switch with **Settings → Appearance → Dark / Light**. The choice is
+kept on that device. Excel files always use the normal light, printable style.
 
 ## Keeping your data safe
 

@@ -3,15 +3,18 @@
 //
 // Saved data looks like this:
 // {
-//   schemaVersion: 1,
+//   schemaVersion: 2,
 //   profile:  { name, sapId, rollNo, division, semester, school },
 //   subjects: [ { id, name, shortName, total, order,
-//                 sessions: [ { number, status, date, note, updatedAt } ] } ]
+//                 sessions: [ { number, status, date, note, updatedAt,
+//                               collegeKey, lectureType } ] } ]
 // }
 // status is always one of: 'not_marked', 'present', 'absent'.
+// collegeKey: "YYYY-MM-DD HH:MM" of the college report row that filled this session ('' if none).
+// lectureType: 'T1', 'W1' ... from the college report ('' if none). Not shown yet.
 
 // Raise this number ONLY when the data shape changes, and add a step to MIGRATIONS.
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const STATUSES = ['not_marked', 'present', 'absent'];
 
@@ -47,7 +50,7 @@ export function newId() {
 
 // One empty session. Every session starts as not marked.
 export function emptySession(number) {
-  return { number, status: 'not_marked', date: '', note: '', updatedAt: '' };
+  return { number, status: 'not_marked', date: '', note: '', updatedAt: '', collegeKey: '', lectureType: '' };
 }
 
 // Sessions 1 to N, all not marked.
@@ -104,7 +107,18 @@ export function validateSubjects(rows) {
 // reshape fields. They must never delete attendance.
 // Example for a future version 2:
 //   1: (data) => { data.subjects.forEach(s => { s.colour = ''; }); return data; },
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // Version 1 -> 2: sessions get collegeKey and lectureType (empty). Nothing else changes.
+  1: (data) => {
+    for (const sub of data.subjects || []) {
+      for (const s of sub.sessions || []) {
+        if (typeof s.collegeKey !== 'string') s.collegeKey = '';
+        if (typeof s.lectureType !== 'string') s.lectureType = '';
+      }
+    }
+    return data;
+  },
+};
 
 // Upgrade saved data to the current SCHEMA_VERSION, one step at a time.
 export function migrate(data) {
@@ -142,6 +156,8 @@ export function normalizeSubject(raw, order) {
       date: typeof s.date === 'string' ? s.date : '',
       note: typeof s.note === 'string' ? s.note : '',
       updatedAt: typeof s.updatedAt === 'string' ? s.updatedAt : '',
+      collegeKey: typeof s.collegeKey === 'string' ? s.collegeKey : '',
+      lectureType: typeof s.lectureType === 'string' ? s.lectureType : '',
     });
   }
   return {
@@ -167,14 +183,26 @@ function normalizeProfile(p) {
 export const BACKUP_APP_ID = 'attendance-tracker-pwa';
 
 // Make the backup object that is saved as a .json file.
-export function makeBackup(profile, subjects) {
+// courseMatches and nuAnswers are the choices remembered for college PDF imports.
+export function makeBackup(profile, subjects, courseMatches = {}, nuAnswers = {}) {
   return {
     app: BACKUP_APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     profile,
     subjects,
+    courseMatches,
+    nuAnswers,
   };
+}
+
+// A plain object of text values (used for courseMatches and nuAnswers).
+function textMap(value) {
+  const out = {};
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [k, v] of Object.entries(value)) if (typeof v === 'string') out[k] = v;
+  }
+  return out;
 }
 
 // Read a backup file's text. Returns { profile, subjects, exportedAt } or throws a clear error.
@@ -191,7 +219,10 @@ export function parseBackup(text) {
   data = migrate(data);
   const subjects = data.subjects.map((s, i) => normalizeSubject(s, i));
   if (subjects.some((s) => !s.name)) throw new Error('A subject in this backup has no name.');
-  return { profile: normalizeProfile(data.profile), subjects, exportedAt: data.exportedAt || '' };
+  return {
+    profile: normalizeProfile(data.profile), subjects, exportedAt: data.exportedAt || '',
+    courseMatches: textMap(data.courseMatches), nuAnswers: textMap(data.nuAnswers),
+  };
 }
 
 // ---------- Import from the old Flask tracker (data/attendance.json) ----------
@@ -223,6 +254,8 @@ export function parseOldTracker(text) {
       date: s.date || '',
       note: s.note || '',
       updatedAt: '',
+      collegeKey: '',
+      lectureType: '',
     }));
     return normalizeSubject({ id: old.id, name, shortName: short !== name ? short : '', sessions }, i);
   });

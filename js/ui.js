@@ -140,3 +140,36 @@ export function pickTextFile(accept = '.json,application/json') {
 export function safeFileName(text) {
   return String(text).trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_') || 'Student';
 }
+
+// Open the file picker for a PDF and return its bytes (or null if cancelled).
+export function pickPdfFile() {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,application/pdf';
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) return resolve(null);
+      file.arrayBuffer().then(resolve, reject);
+    });
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
+// ---------- Appearance (dark / light) ----------
+// The choice is kept in localStorage so index.html can apply it before the first paint.
+
+const THEME_COLOURS = { dark: '#0b0f14', light: '#ffffff' };
+
+export function currentTheme() {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+}
+
+export function setTheme(theme) {
+  const t = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = THEME_COLOURS[t];
+  try { localStorage.setItem('theme', t); } catch { /* private mode: the theme still applies for now */ }
+}
